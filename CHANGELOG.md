@@ -2,6 +2,12 @@
 
 ## Develop
 
+- Added the `trip_hull` example: a wall-normal trip line around the girth of a
+  body (e.g. a ship hull) at a fixed streamwise position, generalising the
+  flat-plate trip of Schlatter & Örlü (2012) to curved walls. The force acts
+  along the local wall normal with a support in streamwise and wall distance,
+  and random Fourier modes in the arc length along the line. Includes a user
+  file for the JBC and a geometry test on the wall-mounted cylinder.
 - Fixed `Invalid face neigh.` during mesh connectivity setup on more than one
   rank, observed with an Intel build: two nonblocking sends in the facet
   exchange passed the result of the stack's `%array()`, which a compiler may

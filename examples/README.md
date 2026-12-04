@@ -53,4 +53,7 @@ documented and up to date.
   `tgv_expression.case`, which prescribes the initial condition as a mathematical
   expression per velocity component in the case file, rather than in the user
   file.
+- trip_hull, Wall-normal trip line around the girth of a body such as a ship
+  hull, generalising the flat-plate trip of Schlatter & Örlü; includes a user
+  file for the JBC and a geometry test on the wall-mounted cylinder.
 - turb_pipe, Turbulent pipe flow

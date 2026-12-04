@@ -1,0 +1,160 @@
+# Trip line around a body (`trip_hull`)
+
+Wall-normal volume-force tripping along a line that runs around the cross-section
+of a body at a fixed streamwise position, e.g. along the girth of a ship hull.
+It generalises the trip line of Schlatter & Örlü (JFM 710, 2012,
+doi:10.1017/jfm.2012.324), as ported from SIMSON/Nek5000 to Neko by A. Peplinski
+for a flat plate, to curved walls.
+
+## Files
+
+| File | Content |
+|---|---|
+| `trip_hull.f90` | Module `trip_hull` with the type `trip_hull_t` (`init`, `apply`, `free`) |
+| `jbc_trip.f90` | User file for the JBC: reads `case.trip_hull`, applies the trip as a fluid source term |
+| `test_cyl.f90`, `test_cyl.case` | Test on the wall-mounted cylinder of `../cyl_boundary_layer` |
+
+Build and run, e.g.
+
+```
+makeneko trip_hull.f90 jbc_trip.f90
+mpirun -np <n> ./neko <case file>
+```
+
+The fluid must have a user source term: `"source_terms": [{"type": "user"}]`.
+
+## Method
+
+For every GLL point the module finds the nearest wall node of the given zones in a
+band around the trip station and from it
+
+- the wall distance `d` and the inward wall normal `n`,
+- the streamwise distance `dx = x_a - x_trip` (`x_a` = streamwise coordinate),
+- the normalised arc length `s` (0..1) of the foot point along the line.
+
+The force is `F = f(s, t) * g(dx, d) * n` with
+
+- the support `g = exp(-r) (1 - r)^2` for `r = (dx/length_x)^2 + (d/length_n)^2 < 1`
+  (zero outside), as in the original;
+- `f(s, t) = amplitude_steady * F_1(s) + amplitude_unsteady * [(1 - b) F_old(s) + b F_new(s)]`,
+  where each `F_j(s) = sum_{l=1}^{N} sin(2 pi l s + phi_lj)` with random phases,
+  `N = line length / length_s`, the time-dependent sets are redrawn every
+  `time_interval` and blended with `b = 3p^2 - 2p^3`, `p` the phase within the
+  interval (as in the original).
+
+The random phases come from a fixed-seed generator advanced with the time
+interval index, so all ranks and a restarted run produce the same force.
+
+**Arc length.** `s` is parametrised by the polar angle around `centre` in the
+cross-section plane, mapped to arc length with a table built from the wall
+nodes. Every ray from the centre must hit the wall only once (the section must be
+star-shaped with respect to the centre). The cut of the angle is the ray from the
+centre in the positive direction of the second cross-section axis (`+z` for a
+streamwise `x` axis), i.e. through the open waterline of a double-body hull. For a
+closed body (as in the test) the line is closed and the cut is crossed smoothly
+because `F_j` is periodic in `s`.
+
+**Amplitude.** As in the original, the modes are summed without normalisation, so
+the r.m.s. of `F_j` is `sqrt(N/2)`. Changing `length_s` (hence `N`) changes the
+effective amplitude; recalibrate the amplitude after changing it.
+
+## Parameters (`case.trip_hull`)
+
+All lengths and times in case units (the units of the mesh and of the time).
+
+| Key | Meaning | Default |
+|---|---|---|
+| `zone_indices` | Labeled zones of the wall that carries the line (all zones of the hull) | required |
+| `x_trip` | Streamwise position of the line | required |
+| `length_x` | Streamwise half-length of the support | required |
+| `length_n` | Wall-normal extent of the support | required |
+| `length_s` | Length scale along the line; number of modes = line length / `length_s` | required |
+| `time_interval` | Refresh interval of the time-dependent part | required |
+| `amplitude_unsteady` | Amplitude of the time-dependent part | required |
+| `amplitude_steady` | Amplitude of the steady part | 0 |
+| `streamwise_axis` | `"x"`, `"y"` or `"z"`; the section plane is (y, z), (z, x) or (x, y) | `"x"` |
+| `centre` | Centre of the girth parametrisation in the section plane, e.g. `[y, z]` | centre of the wall nodes' bounding box |
+| `girth_bins` | Bins of the angle-to-arc-length table | 2048 |
+| `seed` | Seed of the random generator (negative) | -32 |
+| `write_check_field` | Write the check field at initialisation | `true` |
+| `check_file_name` | Name of the check file | `trip_hull_check.fld` |
+
+## Starting values for the JBC
+
+Trip station at x_FP ≈ 0.30 m (Liefvendahl & Johansson trip at 0.20–0.33 m; a
+stimulator at 5 % L would be 0.35 m). With FP at x = 3.5 m in mesh coordinates
+this is `x_trip = 3.20`. Laminar displacement thickness there (Blasius):
+δ* ≈ 0.9 mm, so Schlatter & Örlü's values would be l_x = 4 δ* ≈ 3.6 mm,
+l_n = δ* ≈ 0.9 mm, l_s = 1.7 δ* ≈ 1.5 mm, t_s = 4 δ*/U ≈ 3 ms. The mesh at the bow
+(streamwise elements ≈ 21 mm, girthwise ≈ 4–6.5 mm, N = 7) cannot resolve that
+support streamwise and girthwise, so the trip is sized to the grid:
+
+| Key | WRLES (m, s) | WMLES (m, s) | in L_pp, L_pp/V units (WRLES / WMLES) |
+|---|---|---|---|
+| `x_trip` | 3.20 | 3.20 | 0.457 |
+| `length_x` | 0.010 | 0.020 | 1.43e-3 / 2.86e-3 |
+| `length_n` | 0.001 | 0.005 | 1.43e-4 / 7.1e-4 |
+| `length_s` | 0.003 | 0.005 | 4.3e-4 / 7.1e-4 |
+| `time_interval` | 0.003 | 0.003 | 5.1e-4 |
+| `centre` (y, z) | [0.0, 0.2] | [0.0, 0.2] | [0.0, 0.0286] |
+| `amplitude_unsteady` | ≈ 10 (start, calibrate) | ≈ 10 (start, calibrate) | ≈ 60 |
+
+Use the columns that match the units of the mesh and case. In the WMLES mesh the
+first element is 6.6 mm high, so `length_n` must reach at least the first few GLL
+points; the trip then seeds resolved fluctuations rather than modelling a physical
+stimulator (Liefvendahl & Johansson also size their WMLES trip by grid cells).
+
+The amplitude start value matches the effective r.m.s. of the ZPG set-up this is
+derived from (`TDAMP = 0.01` in U²/δ* with 376 modes), but the support here is
+larger and the Reynolds number different. Calibrate it: c_f should jump to its
+turbulent level and the shape factor H should drop to ≈ 1.4–1.5 shortly behind the
+trip, without a strong overshoot. Differences from the trip shape decay downstream;
+by a flat-plate estimate the boundary layer reaches Re_θ ≈ 2000 at x_FP ≈ 1 m, well
+ahead of the stern stations.
+
+Set `zone_indices` to the zone(s) of the hull in your `.nmsh`, i.e. the same as the
+hull's `no_slip` (or wall model) boundary condition.
+
+## Check field
+
+At initialisation the module writes `trip_hull_check0.f00000`:
+
+| Field in the file | Content |
+|---|---|
+| pressure | support weight `g` |
+| velocity | `g * n` (weighted inward wall normal) |
+| temperature | arc length `s` (only where forced) |
+| scalar 1 | forcing `F` of the newest time-dependent set (before the amplitude) |
+
+Open it in ParaView/VisIt before a production run and check that the forced band
+sits where intended, covers the whole girth, that the normal points into the
+fluid and that `s` runs smoothly from 0 to 1 around the hull. The log section
+"Trip line around body" reports the number of wall nodes in the band, the centre,
+the line length, the number of modes, the number of forced points and the largest
+radius spread within an angle bin; a warning is given if the spread suggests that
+a ray from the centre hits the wall twice (then move the centre).
+
+## Tests done
+
+CPU build of `feature/wmles`, `test_cyl.case` (cylinder radius 0.05, zone 7,
+streamwise axis `y`, line at mid height):
+
+- line length 0.3110 vs. 2π · 0.05 = 0.3142 (linear elements),
+- inward normal vs. radial direction: dot product ≥ 0.99993,
+- `|s - angle/2π| ≤ 0.005`, wall distance of forced points ≤ `length_n`,
+- 10 time steps with a refresh every 2 steps,
+- identical results on 1, 3 and 4 ranks, also with the forced region spread over
+  several ranks.
+
+The GPU path (`device_inhom_dirichlet_apply_vector` and `device_math`, as in the
+original port) was not compiled or run here. Before a production run on GPUs,
+compare a few steps of the CPU and GPU builds on a small case.
+
+## Differences to the flat-plate `trip.f90`
+
+- Curved line around the body, force along the local wall normal, support in
+  streamwise distance and wall distance instead of Cartesian coordinates.
+- Uses the current Neko API (`dof%x%x`, coefficients via `neko_user_access`).
+- Stores only the forced points (instead of full-size arrays per line), any number
+  of modes, Fourier sums evaluated once per refresh on a table in `s`.
+- One line per `trip_hull_t`; use several objects for several lines.
