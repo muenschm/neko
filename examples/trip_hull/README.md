@@ -146,12 +146,15 @@ streamwise axis `y`, line at mid height):
 - identical results on 1, 3 and 4 ranks, also with the forced region spread over
   several ranks.
 
-The GPU path (`device_inhom_dirichlet_apply_vector` and `device_math`, as in the
-original port) was not compiled or run here. Before a production run on GPUs,
-compare a few steps of the CPU and GPU builds on a small case. On a GPU build
-`test_cyl` copies the force back from the device, so its line
-`TEST max |force| at t0` checks the device path and must match the CPU value
-(`1.0054E+01`); the other `TEST` lines come from host data and must match too.
+CUDA build (double precision, NVIDIA RTX 4060, 4 ranks), same test:
+
+- all `TEST` lines identical to the CPU build, including
+  `TEST max |force| at t0: 1.0054E+01`, which checks the device path (on a GPU
+  build `test_cyl` copies the force back from the device),
+- 10 time steps with the trip as source term: same iteration counts as the CPU
+  build in every step, final residuals agreeing to 6–8 digits.
+
+HIP, OpenCL and Metal builds were not tested.
 
 ## Differences to the flat-plate `trip.f90`
 
