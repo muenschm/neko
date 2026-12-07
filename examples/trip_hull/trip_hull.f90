@@ -939,6 +939,11 @@ contains
     call flist%assign_to_field(5, fs)
     call flist%assign_to_field(6, ff)
     call writer%init(fname)
+    ! By default fld_file_t writes a field list as scalars s1, s2, ...;
+    ! map it to pressure, velocity, temperature and scalar 1 instead
+    writer%skip_pressure = .false.
+    writer%skip_velocity = .false.
+    writer%skip_temperature = .false.
     call writer%write(flist)
     call neko_log%message('Check field written to ' // trim(fname))
 
