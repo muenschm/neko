@@ -64,13 +64,20 @@ contains
          '  s range: ', -gbuf(5), gbuf(6), '  r range: ', -gbuf(7), gbuf(8)
     call neko_log%message(msg)
 
-    ! Apply once to scratch fields and report the largest force
+    ! Apply once to scratch fields and report the largest force. The fields
+    ! are zero on host and device after init; on a device backend apply()
+    ! writes to the device arrays, so copy them back before the check. The
+    ! value must then agree between the CPU and the GPU build.
     call f1%init(coef%dof, 'a'); call f2%init(coef%dof, 'b'); call f3%init(coef%dof, 'c')
-    f1%x = 0.0_rp; f2%x = 0.0_rp; f3%x = 0.0_rp
     call fl%init(3)
     call fl%assign_to_field(1, f1); call fl%assign_to_field(2, f2)
     call fl%assign_to_field(3, f3)
     call tripper%apply(fl, time%t)
+    if (NEKO_BCKND_DEVICE .eq. 1) then
+       call f1%copy_from(DEVICE_TO_HOST, sync = .false.)
+       call f2%copy_from(DEVICE_TO_HOST, sync = .false.)
+       call f3%copy_from(DEVICE_TO_HOST, sync = .true.)
+    end if
     fmax = maxval(sqrt(f1%x**2 + f2%x**2 + f3%x**2))
     call MPI_Allreduce(MPI_IN_PLACE, fmax, 1, MPI_REAL_PRECISION, MPI_MAX, NEKO_COMM, ierr)
     write(msg, '(A,ES12.4)') 'TEST max |force| at t0: ', fmax

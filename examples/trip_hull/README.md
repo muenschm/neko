@@ -148,7 +148,10 @@ streamwise axis `y`, line at mid height):
 
 The GPU path (`device_inhom_dirichlet_apply_vector` and `device_math`, as in the
 original port) was not compiled or run here. Before a production run on GPUs,
-compare a few steps of the CPU and GPU builds on a small case.
+compare a few steps of the CPU and GPU builds on a small case. On a GPU build
+`test_cyl` copies the force back from the device, so its line
+`TEST max |force| at t0` checks the device path and must match the CPU value
+(`1.0054E+01`); the other `TEST` lines come from host data and must match too.
 
 ## Differences to the flat-plate `trip.f90`
 
