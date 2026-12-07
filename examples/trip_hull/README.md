@@ -76,8 +76,11 @@ All lengths and times in case units (the units of the mesh and of the time).
 | `centre` | Centre of the girth parametrisation in the section plane, e.g. `[y, z]` | centre of the wall nodes' bounding box |
 | `girth_bins` | Bins of the angle-to-arc-length table | 2048 |
 | `seed` | Seed of the random generator (negative) | -32 |
-| `write_check_field` | Write the check field at initialisation | `true` |
-| `check_file_name` | Name of the check file | `trip_hull_check.fld` |
+| `check_output` | Check output at initialisation: `"csv"` (forced points), `"fld"` (full fields) or `"none"` | `"csv"` |
+| `check_file_name` | Name of the check file | `trip_hull_check.csv` / `trip_hull_check.fld` |
+
+The older key `"write_check_field": false` is still accepted and switches the
+check output off.
 
 ## Starting values for the JBC
 
@@ -115,9 +118,29 @@ ahead of the stern stations.
 Set `zone_indices` to the zone(s) of the hull in your `.nmsh`, i.e. the same as the
 hull's `no_slip` (or wall model) boundary condition.
 
-## Check field
+## Check output
 
-At initialisation the module writes `trip_hull_check0.f00000`:
+At initialisation the module writes the forced points to `trip_hull_check.csv`
+(gathered on rank 0, one line per point, independent of the number of ranks):
+
+| Column | Content |
+|---|---|
+| `x`, `y`, `z` | Coordinates of the GLL point |
+| `weight` | Support weight `g` (0..1) |
+| `nx`, `ny`, `nz` | Inward unit wall normal (direction of the force) |
+| `d` | Wall distance |
+| `s` | Arc length along the line (0..1) |
+| `f` | Forcing `F` of the newest time-dependent set (before the amplitude) |
+
+Only the points with `r < 1` are written (in the cylinder test 1040 points,
+166 kB). Load it in ParaView with the CSV reader and the filter "Table To
+Points" (x, y, z), or plot it directly, e.g. with Python. Check before a
+production run that the forced band sits where intended and covers the whole
+girth, that the normal points into the fluid, that `d` stays below `length_n` and
+that `s` runs smoothly from 0 to 1 around the hull.
+
+With `"check_output": "fld"` the module instead writes the full fields to
+`trip_hull_check0.f00000`:
 
 | Field in the file | Content |
 |---|---|
@@ -126,13 +149,16 @@ At initialisation the module writes `trip_hull_check0.f00000`:
 | temperature | arc length `s` (only where forced) |
 | scalar 1 | forcing `F` of the newest time-dependent set (before the amplitude) |
 
-Open it in ParaView/VisIt before a production run and check that the forced band
-sits where intended, covers the whole girth, that the normal points into the
-fluid and that `s` runs smoothly from 0 to 1 around the hull. The log section
-"Trip line around body" reports the number of wall nodes in the band, the centre,
-the line length, the number of modes, the number of forced points and the largest
-radius spread within an angle bin; a warning is given if the spread suggests that
-a ray from the centre hits the wall twice (then move the centre).
+This file holds the whole mesh and is about as large as a full field output with
+two scalars (single precision, with coordinates: ≈ 85 GB for the 4.6 M-element
+WMLES mesh, ≈ 140 GB for the 7.7 M-element WRLES mesh of the JBC). Use it only
+for small test meshes.
+
+The log section "Trip line around body" reports the number of wall nodes in the
+band, the centre, the line length, the number of modes, the number of forced
+points and the largest radius spread within an angle bin; a warning is given if
+the spread suggests that a ray from the centre hits the wall twice (then move the
+centre).
 
 ## Tests done
 
@@ -144,7 +170,10 @@ streamwise axis `y`, line at mid height):
 - `|s - angle/2π| ≤ 0.005`, wall distance of forced points ≤ `length_n`,
 - 10 time steps with a refresh every 2 steps,
 - identical results on 1, 3 and 4 ranks, also with the forced region spread over
-  several ranks.
+  several ranks,
+- CSV check output: 1040 points, identical (as a set) on 1 and 4 ranks, also for a
+  wide band (`length_x` 0.45, 10080 points over all 4 ranks); unit normals,
+  normal · radial ≥ 0.99993, `d` ≤ 0.0096 < `length_n`, `s` in 0.0002..0.9998.
 
 CUDA build (double precision, NVIDIA RTX 4060, 4 ranks), same test:
 

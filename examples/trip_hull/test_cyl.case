@@ -111,7 +111,7 @@
                 0.0,
                 0.0
             ],
-            "write_check_field": true
+            "check_output": "csv"
         }
     }
 }

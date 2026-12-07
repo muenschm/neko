@@ -26,6 +26,8 @@
 !!
 !! Usage from a user file: call init() in user%initialize and apply() in
 !! user%source_term for the fluid. All lengths and times are in case units.
+!! At initialisation the forced points can be written to a CSV file (default,
+!! small) or the full fields to an fld file, to check the line before a run.
 module trip_hull
   use num_types, only : rp, dp
   use json_module, only : json_file
@@ -35,9 +37,9 @@ module trip_hull
   use field, only : field_t
   use field_list, only : field_list_t
   use fld_file, only : fld_file_t
-  use comm, only : NEKO_COMM, MPI_REAL_PRECISION, pe_size
+  use comm, only : NEKO_COMM, MPI_REAL_PRECISION, pe_size, pe_rank
   use mpi_f08, only : MPI_Allgather, MPI_Allgatherv, MPI_Allreduce, &
-       MPI_INTEGER, MPI_SUM, MPI_MAX
+       MPI_Gather, MPI_Gatherv, MPI_INTEGER, MPI_SUM, MPI_MAX
   use math, only : pi, sort
   use logger, only : neko_log, LOG_SIZE
   use utils, only : neko_error, neko_warning
@@ -93,8 +95,8 @@ module trip_hull
      type(c_ptr) :: mask_d = C_NULL_PTR
      !> Support weight times inward wall normal, per forced point.
      type(trip_vec_t) :: wx, wy, wz
-     !> Normalised arc length (0..1) of each forced point.
-     real(kind=rp), allocatable :: s(:)
+     !> Normalised arc length (0..1) and wall distance of each forced point.
+     real(kind=rp), allocatable :: s(:), d(:)
      !> Forcing sets at the forced points (before weighting).
      type(trip_vec_t) :: frc(TRIP_NSET)
      !> Work arrays: combined forcing and its three components.
@@ -125,7 +127,7 @@ contains
     type(coef_t), intent(in), target :: coef
     real(kind=rp), intent(in) :: t
     integer, allocatable :: zones(:)
-    character(len=:), allocatable :: axis, check_file
+    character(len=:), allocatable :: axis, check_output, check_file
     real(kind=rp), allocatable :: centre(:)
     real(kind=rp), allocatable :: wall(:,:)
     logical :: write_check, centre_given
@@ -146,10 +148,22 @@ contains
     call json_get_or_default(params, 'streamwise_axis', axis, 'x')
     call json_get_or_default(params, 'girth_bins', this%nbin, 2048)
     call json_get_or_default(params, 'seed', this%seed, -32)
+    call json_get_or_default(params, 'check_output', check_output, 'csv')
+    ! Older case files: "write_check_field": false switches the output off
     call json_get_or_default(params, 'write_check_field', write_check, &
          .true.)
-    call json_get_or_default(params, 'check_file_name', check_file, &
-         'trip_hull_check.fld')
+    if (.not. write_check) check_output = 'none'
+    select case (trim(check_output))
+    case ('csv')
+       call json_get_or_default(params, 'check_file_name', check_file, &
+            'trip_hull_check.csv')
+    case ('fld')
+       call json_get_or_default(params, 'check_file_name', check_file, &
+            'trip_hull_check.fld')
+    case ('none')
+    case default
+       call neko_error('trip_hull: check_output must be csv, fld or none')
+    end select
     centre_given = params%valid_path('centre')
     if (centre_given) then
        call json_get(params, 'centre', centre)
@@ -214,7 +228,12 @@ contains
     if (this%tiamp .gt. 0.0_rp) call trip_hull_draw(this, 1)
     call trip_hull_update(this, t, .true.)
 
-    if (write_check) call trip_hull_write_check(this, coef, check_file)
+    select case (trim(check_output))
+    case ('csv')
+       call trip_hull_write_csv(this, coef, check_file)
+    case ('fld')
+       call trip_hull_write_fld(this, coef, check_file)
+    end select
 
     call neko_log%end_section()
     this%initialized = .true.
@@ -475,7 +494,7 @@ contains
     ! Search radius around a point: support plus the largest node gap
     rsearch = 3.0_rp * this%ln + 2.0_rp * gap * rmean
 
-    allocate(tmp(5, n), lidx(n))
+    allocate(tmp(6, n), lidx(n))
     m = 0
     do i = 1, n
        p(1) = coef%dof%x%x(i,1,1,1)
@@ -524,10 +543,11 @@ contains
        tmp(1, m) = wgt
        tmp(2:4, m) = nw
        tmp(5, m) = girth_coordinate(this, polar_angle(this, q(2), q(3)))
+       tmp(6, m) = d
     end do
 
     this%m = m
-    allocate(this%mask(0:m), this%s(m))
+    allocate(this%mask(0:m), this%s(m), this%d(m))
     allocate(this%wx%x(m), this%wy%x(m), this%wz%x(m))
     this%mask(0) = m
     do k = 1, m
@@ -540,6 +560,7 @@ contains
        this%wy%x(k) = tmp(1, k) * q(2)
        this%wz%x(k) = tmp(1, k) * q(3)
        this%s(k) = tmp(5, k)
+       this%d(k) = tmp(6, k)
     end do
 
     call MPI_Allreduce(m, m_glb, 1, MPI_INTEGER, MPI_SUM, NEKO_COMM, ierr)
@@ -810,12 +831,75 @@ contains
     end if
   end subroutine trip_hull_apply
 
+  !> Write the forced points to a CSV file, gathered on rank 0: one line per
+  !! point with its coordinates, the support weight, the inward unit normal,
+  !! the wall distance, the arc length s and the forcing of the newest set
+  !! (before the amplitude) at the initial time.
+  subroutine trip_hull_write_csv(this, coef, fname)
+    type(trip_hull_t), intent(inout) :: this
+    type(coef_t), intent(in) :: coef
+    character(len=*), intent(in) :: fname
+    integer, parameter :: ncol = 10
+    real(kind=rp), allocatable :: loc(:,:), glb(:,:)
+    integer, allocatable :: cnt(:), displ(:)
+    integer :: k, idx, p, ierr, m_glb, unit
+    real(kind=rp) :: g
+    character(len=LOG_SIZE) :: log_buf
+
+    allocate(loc(ncol, max(this%m, 1)))
+    do k = 1, this%m
+       idx = this%mask(k)
+       g = sqrt(this%wx%x(k)**2 + this%wy%x(k)**2 + this%wz%x(k)**2)
+       loc(1, k) = coef%dof%x%x(idx,1,1,1)
+       loc(2, k) = coef%dof%y%x(idx,1,1,1)
+       loc(3, k) = coef%dof%z%x(idx,1,1,1)
+       loc(4, k) = g
+       loc(5:7, k) = [this%wx%x(k), this%wy%x(k), this%wz%x(k)] / &
+            max(g, tiny(g))
+       loc(8, k) = this%d(k)
+       loc(9, k) = this%s(k)
+       loc(10, k) = this%frc(2)%x(k)
+    end do
+
+    allocate(cnt(pe_size), displ(pe_size))
+    call MPI_Gather(ncol * this%m, 1, MPI_INTEGER, cnt, 1, MPI_INTEGER, 0, &
+         NEKO_COMM, ierr)
+    m_glb = 0
+    displ = 0
+    if (pe_rank .eq. 0) then
+       do p = 2, pe_size
+          displ(p) = displ(p-1) + cnt(p-1)
+       end do
+       m_glb = sum(cnt) / ncol
+    end if
+    allocate(glb(ncol, max(m_glb, 1)))
+    call MPI_Gatherv(loc, ncol * this%m, MPI_REAL_PRECISION, glb, cnt, &
+         displ, MPI_REAL_PRECISION, 0, NEKO_COMM, ierr)
+
+    if (pe_rank .eq. 0) then
+       open(newunit = unit, file = trim(fname), status = 'replace', &
+            action = 'write')
+       write(unit, '(A)') 'x,y,z,weight,nx,ny,nz,d,s,f'
+       do k = 1, m_glb
+          write(unit, '(*(ES15.7,:,","))') glb(:, k)
+       end do
+       close(unit)
+       write(log_buf, '(A,I0,A)') 'Check points written to ' // &
+            trim(fname) // ' (', m_glb, ' points)'
+       call neko_log%message(log_buf)
+    end if
+
+    deallocate(loc, glb, cnt, displ)
+  end subroutine trip_hull_write_csv
+
   !> Write the support weight, the weighted normal, the arc length and the
   !! amplitude-free forcing at the initial time to an fld file, to check the
   !! trip line in a viewer before a run. Fields in the file: pressure =
   !! weight, velocity = weight times inward normal, temperature = arc length
   !! s (only where forced), scalar 1 = forcing of the newest set.
-  subroutine trip_hull_write_check(this, coef, fname)
+  !! @note The file holds the whole mesh and becomes very large for big
+  !! meshes; use the CSV output there.
+  subroutine trip_hull_write_fld(this, coef, fname)
     type(trip_hull_t), intent(inout) :: this
     type(coef_t), intent(in), target :: coef
     character(len=*), intent(in) :: fname
@@ -865,7 +949,7 @@ contains
     call fx3%free()
     call fs%free()
     call ff%free()
-  end subroutine trip_hull_write_check
+  end subroutine trip_hull_write_fld
 
   !> Free all memory.
   subroutine trip_hull_free(this)
@@ -887,6 +971,7 @@ contains
     end if
     if (allocated(this%mask)) deallocate(this%mask)
     if (allocated(this%s)) deallocate(this%s)
+    if (allocated(this%d)) deallocate(this%d)
     if (allocated(this%rphs)) deallocate(this%rphs)
     if (allocated(this%th_tab)) deallocate(this%th_tab)
     if (allocated(this%r_tab)) deallocate(this%r_tab)
