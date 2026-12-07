@@ -149,6 +149,11 @@ With `"check_output": "fld"` the module instead writes the full fields to
 | temperature | arc length `s` (only where forced) |
 | scalar 1 | forcing `F` of the newest time-dependent set (before the amplitude) |
 
+Check files written before commit bf66c63 contain the same six fields as scalars
+only (ParaView lists `s1` to `s6`): `s1` = weight `g`, `s2`, `s3`, `s4` = `g * n`
+(x, y, z), `s5` = arc length `s`, `s6` = forcing `F`. In ParaView the vector
+is obtained with a Calculator, `s2*iHat + s3*jHat + s4*kHat`.
+
 This file holds the whole mesh and is about as large as a full field output with
 two scalars (single precision, with coordinates: ≈ 85 GB for the 4.6 M-element
 WMLES mesh, ≈ 140 GB for the 7.7 M-element WRLES mesh of the JBC). Use it only
