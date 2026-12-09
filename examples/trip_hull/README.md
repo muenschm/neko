@@ -101,7 +101,7 @@ support streamwise and girthwise, so the trip is sized to the grid:
 | `length_s` | 0.003 | 0.005 | 4.3e-4 / 7.1e-4 |
 | `time_interval` | 0.003 | 0.003 | 5.1e-4 |
 | `centre` (y, z) | [0.0, 0.2] | [0.0, 0.2] | [0.0, 0.0286] |
-| `amplitude_unsteady` | ≈ 10 (start, calibrate) | ≈ 10 (start, calibrate) | ≈ 60 |
+| `amplitude_unsteady` | ≈ 10 (start, calibrate) | ≈ 10 (start, calibrate) | ≈ 50 |
 
 Use the columns that match the units of the mesh and case. Only GLL points off the
 wall are forced (see "What reaches the fluid" below), so `length_n` must cover
@@ -132,12 +132,15 @@ hull's `no_slip` (or wall model) boundary condition.
 ## JBC case templates
 
 `jbc_wmles_duprat.case` and `jbc_wmles_spalding.case` set up the WMLES of the JBC
-(double body, model scale, mesh in m, flow in −x, V = 1.179 m/s, ν = 1.1063e-6 m²/s
-with ρ = 1, so the pressure is kinematic) with the trip of the WMLES column above.
-They differ only in the wall model of the hull:
+(double body, model scale, flow in −x) in L_pp units: the mesh is written scaled to
+L_pp = 1 (coordinates / 7 m, about the origin, so FP at x = 0.5), the velocity is
+in V = 1.179 m/s, the time in L_pp/V = 5.937 s and `Re` = 7.46e6. All trip values
+are those of the last column above, converted from the WMLES column (lengths / 7,
+times / 5.937, amplitude × L_pp/V² = 5.04). They differ only in the wall model of
+the hull:
 
-- Duprat with the local pressure gradient (`filter_time` 0.2 s ≈ 3–4 δ/V at the
-  stern, `start_time` 3.0 s ≈ half a passage of the hull, L_pp/V = 5.9 s; before
+- Duprat with the local pressure gradient (`filter_time` 0.034 ≈ 0.2 s ≈ 3–4 δ/V
+  at the stern, `start_time` 0.5 ≈ 3 s, about half a passage of the hull; before
   that the model runs with zero pressure gradient),
 - Spalding (κ = 0.41, B = 5.2) as the equilibrium reference.
 
@@ -145,6 +148,11 @@ Both sample at GLL node 5 (5.25 mm, ≈ 0.1 δ₉₉ midship and stern) and use 
 (c = 0.07) with the full stress formulation, which Neko requires for a variable
 viscosity. Before a run, set or check:
 
+- That the mesh is scaled as assumed: hull at x ≈ −0.518 … 0.521, waterline at
+  z = 0.0589. The trip log should report a line length slightly below 0.192
+  (girth at the trip station from the hull geometry, 1.342 m / 7) and no
+  warning about the radius spread. If the mesh is also shifted, move `x_trip`
+  and `centre` accordingly.
 - `mesh_file` and the zone numbers. The templates use HULL 1, TOP_NEW 2, BOTTOM 3,
   SIDE1 4, SIDE2 5, INFLOW 6, OUTFLOW 7 as placeholders (the `comment` entries
   name the ICEM parts, Neko ignores them). The hull zone also appears in

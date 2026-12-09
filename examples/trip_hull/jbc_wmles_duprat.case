@@ -7,12 +7,12 @@
         "output_boundary": false,
         "output_checkpoints": true,
         "checkpoint_control": "simulationtime",
-        "checkpoint_value": 2.0,
+        "checkpoint_value": 0.35,
         "time": {
-            "end_time": 12.0,
+            "end_time": 2.0,
             "variable_timestep": true,
             "target_cfl": 0.4,
-            "max_timestep": 0.0002
+            "max_timestep": 3.4e-05
         },
         "numerics": {
             "time_order": 3,
@@ -21,14 +21,14 @@
         },
         "fluid": {
             "scheme": "pnpn",
-            "rho": 1.0,
-            "mu": 1.1063e-06,
+            "comment": "Mesh scaled to L_pp = 1 (coordinates / 7 m); velocity in V = 1.179 m/s, time in L_pp/V = 5.937 s",
+            "Re": 7460000.0,
             "nut_field": "nut",
             "full_stress_formulation": true,
             "initial_condition": {
                 "type": "uniform",
                 "value": [
-                    -1.179,
+                    -1.0,
                     0.0,
                     0.0
                 ]
@@ -53,10 +53,10 @@
             },
             "boundary_conditions": [
                 {
-                    "comment": "ICEM part INFLOW (x = 10.651 m), flow in -x",
+                    "comment": "ICEM part INFLOW (x = 1.5216 L_pp), flow in -x",
                     "type": "velocity_value",
                     "value": [
-                        -1.179,
+                        -1.0,
                         0.0,
                         0.0
                     ],
@@ -65,7 +65,7 @@
                     ]
                 },
                 {
-                    "comment": "ICEM part OUTFLOW (x = -19.625 m)",
+                    "comment": "ICEM part OUTFLOW (x = -2.8036 L_pp)",
                     "type": "outflow",
                     "zone_indices": [
                         7
@@ -89,8 +89,8 @@
                     "kappa": 0.41,
                     "pressure_gradient": {
                         "type": "local",
-                        "filter_time": 0.2,
-                        "start_time": 3.0
+                        "filter_time": 0.034,
+                        "start_time": 0.5
                     },
                     "sampling": {
                         "type": "gll",
@@ -108,7 +108,7 @@
                 }
             ],
             "output_control": "simulationtime",
-            "output_value": 2.0
+            "output_value": 0.35
         },
         "simulation_components": [
             {
@@ -137,17 +137,17 @@
             "zone_indices": [
                 1
             ],
-            "x_trip": 3.2,
-            "length_x": 0.02,
-            "length_n": 0.005,
-            "length_s": 0.005,
-            "time_interval": 0.003,
-            "amplitude_unsteady": 10.0,
+            "x_trip": 0.4571,
+            "length_x": 0.00286,
+            "length_n": 0.00071,
+            "length_s": 0.00071,
+            "time_interval": 0.00051,
+            "amplitude_unsteady": 50.0,
             "amplitude_steady": 0.0,
             "streamwise_axis": "x",
             "centre": [
                 0.0,
-                0.2
+                0.0286
             ],
             "check_output": "csv"
         }
