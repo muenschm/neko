@@ -102,10 +102,20 @@ support streamwise and girthwise, so the trip is sized to the grid:
 | `centre` (y, z) | [0.0, 0.2] | [0.0, 0.2] | [0.0, 0.0286] |
 | `amplitude_unsteady` | ≈ 10 (start, calibrate) | ≈ 10 (start, calibrate) | ≈ 60 |
 
-Use the columns that match the units of the mesh and case. In the WMLES mesh the
-first element is 6.6 mm high, so `length_n` must reach at least the first few GLL
-points; the trip then seeds resolved fluctuations rather than modelling a physical
-stimulator (Liefvendahl & Johansson also size their WMLES trip by grid cells).
+Use the columns that match the units of the mesh and case. Only GLL points off the
+wall are forced (see "What reaches the fluid" below), so `length_n` must cover
+several of them:
+
+| Off-wall GLL point (N = 7) | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Fraction of the first element height | 6.4 % | 20.4 % | 39.5 % | 60.5 % |
+| WMLES (first element 6.6 mm): wall distance | 0.42 mm | 1.35 mm | 2.61 mm | 3.99 mm |
+| Weight `g` at `x_trip` for `length_n` = 5 mm | 0.98 | 0.80 | 0.40 | 0.07 |
+
+In the WRLES mesh the first element is ≈ 0.36 mm high, so `length_n` = 1 mm covers
+all its GLL points and more. In the WMLES mesh the trip then seeds resolved
+fluctuations rather than modelling a physical stimulator (Liefvendahl & Johansson
+also size their WMLES trip by grid cells).
 
 The amplitude start value matches the effective r.m.s. of the ZPG set-up this is
 derived from (`TDAMP = 0.01` in U²/δ* with 376 modes), but the support here is
@@ -133,11 +143,40 @@ At initialisation the module writes the forced points to `trip_hull_check.csv`
 | `f` | Forcing `F` of the newest time-dependent set (before the amplitude) |
 
 Only the points with `r < 1` are written (in the cylinder test 1040 points,
-166 kB). Load it in ParaView with the CSV reader and the filter "Table To
-Points" (x, y, z), or plot it directly, e.g. with Python. Check before a
-production run that the forced band sits where intended and covers the whole
-girth, that the normal points into the fluid, that `d` stays below `length_n` and
-that `s` runs smoothly from 0 to 1 around the hull.
+166 kB). Points on element faces and edges appear several times, because Neko
+stores the GLL points per element; the copies carry identical values. Check
+before a production run that the forced band sits where intended and covers the
+whole girth, that the normal points into the fluid, that `d` stays below
+`length_n`, that `s` runs smoothly from 0 to 1 around the hull and that enough
+points with `d > 0` are forced (next paragraph).
+
+In ParaView: open the CSV file, apply "Table To Points" (X/Y/Z column = `x`,
+`y`, `z`), then a Calculator with `nx*iHat + ny*jHat + nz*kHat`, then "Glyph"
+(Glyph Type Arrow, Orientation Array = the Calculator result, Glyph Mode "All
+Points", Scale Factor ≈ `length_n`) and colour by `s` or `f`. With Scale Array
+"No scale array" all arrows have the same length; to see the actual strength,
+use Scale Array = `weight`.
+
+**What reaches the fluid.** Points on the wall (`d` = 0) are listed but have no
+effect: the force acts along the wall normal, and the wall-normal velocity at the
+wall nodes is set to zero by the boundary condition, by `no_slip` as well as by
+the wall model (`wall_model_bc_t` removes the normal component there). Only the
+points with `d > 0` force the flow. The support is an ellipse in
+(dx, d): at a streamwise GLL plane at distance dx from `x_trip` it reaches up to
+`d = length_n * sqrt(1 - (dx/length_x)^2)`, so the planes nearest `x_trip` reach
+furthest from the wall. If `length_n` is only slightly larger than the distance
+of the first off-wall GLL point, only some planes are forced off the wall and,
+where that distance varies around the girth, only parts of the ring, with small
+weights. `length_n` should therefore cover several off-wall GLL points (see the
+JBC values above).
+
+Example, cylinder test (coarse mesh, `length_n` = 0.01): the first off-wall GLL
+points lie at d ≈ 0.008–0.0095. Of the four GLL planes in the support (y = 0.451,
+0.467, 0.482, 0.514) only the two nearest `x_trip` = 0.5 reach that far (allowed
+d < 0.0094 and 0.0096). They form a second, incomplete ring at r ≈ 0.058–0.0595
+(≈ 100 of 168 positions per plane) with weights ≤ 0.036, against 0.68–0.78 at the
+wall. That is enough for the geometry test, but such a trip would hardly act on
+the flow.
 
 With `"check_output": "fld"` the module instead writes the full fields to
 `trip_hull_check0.f00000`:
