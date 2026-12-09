@@ -13,6 +13,7 @@ for a flat plate, to curved walls.
 | `trip_hull.f90` | Module `trip_hull` with the type `trip_hull_t` (`init`, `apply`, `free`) |
 | `jbc_trip.f90` | User file for the JBC: reads `case.trip_hull`, applies the trip as a fluid source term |
 | `test_cyl.f90`, `test_cyl.case` | Test on the wall-mounted cylinder of `../cyl_boundary_layer` |
+| `jbc_wmles_duprat.case`, `jbc_wmles_spalding.case` | JBC WMLES case templates with the trip (see below) |
 
 Build and run, e.g.
 
@@ -127,6 +128,40 @@ ahead of the stern stations.
 
 Set `zone_indices` to the zone(s) of the hull in your `.nmsh`, i.e. the same as the
 hull's `no_slip` (or wall model) boundary condition.
+
+## JBC case templates
+
+`jbc_wmles_duprat.case` and `jbc_wmles_spalding.case` set up the WMLES of the JBC
+(double body, model scale, mesh in m, flow in −x, V = 1.179 m/s, ν = 1.1063e-6 m²/s
+with ρ = 1, so the pressure is kinematic) with the trip of the WMLES column above.
+They differ only in the wall model of the hull:
+
+- Duprat with the local pressure gradient (`filter_time` 0.2 s ≈ 3–4 δ/V at the
+  stern, `start_time` 3.0 s ≈ half a passage of the hull, L_pp/V = 5.9 s; before
+  that the model runs with zero pressure gradient),
+- Spalding (κ = 0.41, B = 5.2) as the equilibrium reference.
+
+Both sample at GLL node 5 (5.25 mm, ≈ 0.1 δ₉₉ midship and stern) and use Vreman
+(c = 0.07) with the full stress formulation, which Neko requires for a variable
+viscosity. Before a run, set or check:
+
+- `mesh_file` and the zone numbers. The templates use HULL 1, TOP_NEW 2, BOTTOM 3,
+  SIDE1 4, SIDE2 5, INFLOW 6, OUTFLOW 7 as placeholders (the `comment` entries
+  name the ICEM parts, Neko ignores them). The hull zone also appears in
+  `trip_hull.zone_indices` and `force_torque.zone_id`.
+- Far-field conditions, solvers, tolerances and output/checkpoint intervals
+  against the WRLES case (e.g. `fused_coupled_cg` on GPUs). One full field file
+  of the WMLES mesh is ≈ 38 GB in single precision.
+- `force_torque`: the pressure force is meaningful; the viscous part is computed
+  from the resolved wall gradient, not from the wall-model stress.
+
+Both files were run for 5 steps on the cylinder mesh with the zones mapped (CPU,
+2 ranks). The Duprat case ran cleanly. The Spalding case stopped in the first
+step: at stagnation points of the uniform initial field the wall-parallel
+velocity is zero, and the Spalding model of `feature/wmles` has no guard for that
+(Duprat and Reichardt have one). The Newton solver then does not converge, and on
+the CPU its log message is longer than `LOG_SIZE`, which ends the run with
+"End of record". The Spalding template is usable once that is fixed.
 
 ## Check output
 
