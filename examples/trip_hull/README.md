@@ -89,9 +89,13 @@ Trip station at x_FP ≈ 0.30 m (Liefvendahl & Johansson trip at 0.20–0.33 m; 
 stimulator at 5 % L would be 0.35 m). With FP at x = 3.5 m in mesh coordinates
 this is `x_trip = 3.20`. Laminar displacement thickness there (Blasius):
 δ* ≈ 0.9 mm, so Schlatter & Örlü's values would be l_x = 4 δ* ≈ 3.6 mm,
-l_n = δ* ≈ 0.9 mm, l_s = 1.7 δ* ≈ 1.5 mm, t_s = 4 δ*/U ≈ 3 ms. The mesh at the bow
-(streamwise elements ≈ 21 mm, girthwise ≈ 4–6.5 mm, N = 7) cannot resolve that
-support streamwise and girthwise, so the trip is sized to the grid:
+l_n = δ* ≈ 0.9 mm, l_s = 1.7 δ* ≈ 1.5 mm, t_s = 4 δ*/U ≈ 3 ms. The meshes cannot
+resolve that support (WRLES at the bow: streamwise elements ≈ 21 mm, girthwise
+≈ 4–6.5 mm; final WMLES mesh at the trip: streamwise 5.9–6.7 mm, girthwise
+3.1–5.8 mm, first element 6.7 mm; N = 7), so the trip is sized to the grid. In the
+final WMLES mesh the support of the WMLES column spans ≈ 6.5 elements (≈ 45 GLL
+planes) streamwise, keeps Schlatter & Örlü's ratio `length_x` = 4 `length_n`, and
+the shortest girth mode (5 mm) covers at least 6 GLL spacings:
 
 | Key | WRLES (m, s) | WMLES (m, s) | in L_pp, L_pp/V units (WRLES / WMLES) |
 |---|---|---|---|
@@ -110,8 +114,8 @@ several of them:
 | Off-wall GLL point (N = 7) | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|
 | Fraction of the first element height | 6.4 % | 20.4 % | 39.5 % | 60.5 % |
-| WMLES (first element 6.6 mm): wall distance | 0.42 mm | 1.35 mm | 2.61 mm | 3.99 mm |
-| Weight `g` at `x_trip` for `length_n` = 5 mm | 0.98 | 0.80 | 0.40 | 0.07 |
+| WMLES (first element 6.7 mm at the trip): wall distance | 0.43 mm | 1.37 mm | 2.66 mm | 4.07 mm |
+| Weight `g` at `x_trip` for `length_n` = 5 mm | 0.98 | 0.79 | 0.39 | 0.06 |
 
 In the WRLES mesh the first element is ≈ 0.36 mm high, so `length_n` = 1 mm covers
 all its GLL points and more. In the WMLES mesh the trip then seeds resolved
@@ -144,9 +148,13 @@ the hull:
   that the model runs with zero pressure gradient),
 - Spalding (κ = 0.41, B = 5.2) as the equilibrium reference.
 
-Both sample at GLL node 5 (5.25 mm, ≈ 0.1 δ₉₉ midship and stern) and use Vreman
+Both sample at GLL node 3 and use Vreman
 (c = 0.07) with the full stress formulation, which Neko requires for a variable
-viscosity. Before a run, set or check:
+viscosity. In the final WMLES mesh (`jbc_wmles_preMSH`) the first element grows
+with the boundary layer (7.5 mm at x_FP = 1 m, 17.5 mm midship, 23 mm at the
+stern, ≈ 0.33–0.38 δ₉₉), so node 3 (40 % of the first element) lies at
+0.13–0.15 δ₉₉ along the whole hull (y⁺ ≈ 130–350); node 5 would reach 0.3 δ₉₉.
+Before a run, set or check:
 
 - That the mesh is scaled as assumed: hull at x ≈ −0.518 … 0.521, waterline at
   z = 0.0589. The trip log should report a line length slightly below 0.192

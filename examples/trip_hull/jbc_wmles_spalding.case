@@ -90,7 +90,7 @@
                     "B": 5.2,
                     "sampling": {
                         "type": "gll",
-                        "value": 5,
+                        "value": 3,
                         "output_h": false
                     },
                     "zone_indices": [
