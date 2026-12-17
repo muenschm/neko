@@ -11,13 +11,17 @@ leaves the two sides uncoupled. This script reports
   numbers for the case file),
 - faces shared by 1, 2 or more elements (by vertex ids),
 - boundary faces without a zone, with their bounding box, and how many of them
-  coincide with another such face (duplicated vertices with different ids).
-
-For a closed, conforming mesh the last numbers are 0.
+  coincide with another such face (duplicated vertices with different ids);
+  for a closed, conforming mesh these numbers are 0,
+- the Jacobian determinants at the 8 corners of every element (trilinear hex
+  from the vertices; the curvature of curved elements is not included):
+  orientation, the scaled Jacobian (1 = right angles, <= 0 = inverted) and the
+  ratio of the smallest to the largest corner determinant, which is ICEM's
+  "Determinant 2x2x2", with the worst elements and where they are.
 
 Usage: python3 nmsh_check.py mesh.nmsh
-Needs numpy. Main memory (RAM): about 1 kB per element plus the file size,
-measured 1.0 GB peak for a 306 MB file with 1.33 M elements (5 s, one core).
+Needs numpy. Main memory (RAM): below 1 kB per element including the file,
+measured 0.84 GB peak for a 306 MB file with 1.33 M elements (8 s, one core).
 The script only reads the mesh and writes nothing to disk.
 The element count alone: od -A n -t d4 -N 8 mesh.nmsh  (prints nelv and gdim)
 """
@@ -33,7 +37,9 @@ CURVE_SIZE = 4 + 5 * 12 * 8 + 12 * 4
 # with p = (v1, v2, v4, v3, v5, v6, v8, v7) (nmsh_file.f90)
 FACES_SYM = np.array([[0, 4, 6, 2], [1, 5, 7, 3], [0, 1, 5, 4],
                       [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]])
-FACES = np.array([0, 1, 3, 2, 4, 5, 7, 6])[FACES_SYM]
+SYM = np.array([0, 1, 3, 2, 4, 5, 7, 6])   # symmetric vertex -> .nmsh vertex
+FACES = SYM[FACES_SYM]
+CURVE = np.dtype([('e', '<i4'), ('d', '<f8', 60), ('t', '<i4', 12)])
 
 
 def bbox(p):
@@ -54,6 +60,7 @@ def main(path):
     zn = np.frombuffer(raw[off:off + nzones * ZONE.itemsize], ZONE)
     off += nzones * ZONE.itemsize
     ncurves = int(np.frombuffer(raw[off:off + 4], '<i4')[0]); off += 4
+    curved_ids = np.frombuffer(raw[off:off + ncurves * CURVE_SIZE], CURVE)['e']
     off += ncurves * CURVE_SIZE
     print('file %s: %d bytes, sections end at %d (%s)'
           % (path, raw.size, off, 'ok' if off == raw.size else 'MISMATCH'))
@@ -78,6 +85,7 @@ def main(path):
     print('faces: %d interior (2 elements), %d boundary (1 element), %d shared '
           'by more than 2 elements'
           % ((cnt == 2).sum(), (cnt == 1).sum(), (cnt > 2).sum()))
+    del fv, order, fs, new, grp, mult
 
     # zones: element ids are global ids (1-based) as stored in the elements
     eid2row = {int(e): i for i, e in enumerate(el['e'])}
@@ -119,6 +127,65 @@ def main(path):
               'these faces as boundaries without a boundary condition')
     else:
         print('  -> closed and conforming: every boundary face has a zone')
+    del face_mult, zoned
+
+    jacobian_check(el, xyz, curved_ids)
+
+
+def jacobian_check(el, xyz, curved_ids):
+    """Corner Jacobians of the trilinear hexes spanned by the 8 vertices."""
+    nelv = xyz.shape[0]
+    sjmin = np.full(nelv, np.inf)
+    dmin = np.full(nelv, np.inf)
+    dmax = np.full(nelv, -np.inf)
+    for s in range(8):
+        i, j, k = s & 1, (s >> 1) & 1, (s >> 2) & 1
+        p = xyz[:, SYM[s], :]
+        a = xyz[:, SYM[s ^ 1], :] - p        # edges to the neighbours in r, s, t
+        b = xyz[:, SYM[s ^ 2], :] - p
+        c = xyz[:, SYM[s ^ 4], :] - p
+        sign = (1 - 2 * i) * (1 - 2 * j) * (1 - 2 * k)
+        det = sign * np.einsum('ij,ij->i', a, np.cross(b, c))
+        nrm = (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1)
+               * np.linalg.norm(c, axis=1))
+        sj = np.divide(det, nrm, out=np.zeros(nelv), where=nrm > 0)
+        np.minimum(sjmin, sj, out=sjmin)
+        np.minimum(dmin, det, out=dmin)
+        np.maximum(dmax, det, out=dmax)
+    ratio = np.where(dmax > 0, dmin / np.where(dmax > 0, dmax, 1.0), -1.0)
+    pos = (dmin > 0).sum(); neg = (dmax < 0).sum()
+    print('\ncorner Jacobians (8 vertices per element; curvature of curved '
+          'elements not included):')
+    print('  orientation: %d right-handed, %d left-handed (all corners negative), '
+          '%d inverted or degenerate (corners of both signs or zero)'
+          % (pos, neg, nelv - pos - neg))
+    print('  scaled Jacobian, min over the corners (1 = right angles): min %.3f, '
+          'median %.3f' % (sjmin.min(), np.median(sjmin)))
+    print('    elements below  0: %d   0.1: %d   0.2: %d   0.3: %d   0.5: %d'
+          % tuple((sjmin < v).sum() for v in (0.0, 0.1, 0.2, 0.3, 0.5)))
+    print('  determinant ratio min/max (ICEM "Determinant 2x2x2"): min %.3f, '
+          '%.1f %% above 0.9' % (ratio.min(), 100.0 * (ratio > 0.9).mean()))
+    print('    elements below  0: %d   0.1: %d   0.2: %d   0.3: %d'
+          % tuple((ratio < v).sum() for v in (0.0, 0.1, 0.2, 0.3)))
+    curved = np.isin(el['e'], curved_ids)
+    ctr = xyz.mean(axis=1)
+    worst = np.argsort(sjmin)[:10]
+    print('  worst elements: id, scaled Jacobian, determinant ratio, curved, centre')
+    for w in worst:
+        print('    %9d  %7.3f  %7.3f  %-3s  (%.4g, %.4g, %.4g)'
+              % (el['e'][w], sjmin[w], ratio[w], 'yes' if curved[w] else 'no',
+                 *ctr[w]))
+    low = sjmin < 0.2
+    if low.any():
+        print('  elements with scaled Jacobian < 0.2: %d (%d curved), centres %s'
+              % (low.sum(), (low & curved).sum(), bbox(ctr[low])))
+    low = ratio < 0.3
+    if low.any():
+        print('  elements with determinant ratio < 0.3: %d (%d curved), centres %s'
+              % (low.sum(), (low & curved).sum(), bbox(ctr[low])))
+    if nelv - pos:
+        print('  -> %d elements are not right-handed; Neko needs a positive '
+              'Jacobian everywhere' % (nelv - pos))
 
 
 if __name__ == '__main__':

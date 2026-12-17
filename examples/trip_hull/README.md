@@ -14,7 +14,7 @@ for a flat plate, to curved walls.
 | `jbc_trip.f90` | User file for the JBC: reads `case.trip_hull`, applies the trip as a fluid source term |
 | `test_cyl.f90`, `test_cyl.case` | Test on the wall-mounted cylinder of `../cyl_boundary_layer` |
 | `jbc_wmles_duprat.case`, `jbc_wmles_spalding.case` | JBC WMLES case templates with the trip (see below) |
-| `nmsh_check.py` | Checks a `.nmsh`: zones with facet counts and positions, boundary faces without a zone (gaps, duplicated vertices) |
+| `nmsh_check.py` | Checks a `.nmsh`: zones with facet counts and positions, boundary faces without a zone (gaps, duplicated vertices), corner Jacobians (orientation, scaled Jacobian, ICEM's determinant 2x2x2) |
 
 Build and run, e.g.
 
