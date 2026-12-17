@@ -136,52 +136,63 @@ hull's `no_slip` (or wall model) boundary condition.
 
 ## JBC case templates
 
-`jbc_wmles_duprat.case` and `jbc_wmles_spalding.case` set up the WMLES of the JBC
-(double body, model scale, flow in −x) in L_pp units: the mesh is written scaled to
-L_pp = 1 (coordinates / 7 m, about the origin, so FP at x = 0.5), the velocity is
-in V = 1.179 m/s, the time in L_pp/V = 5.937 s and `Re` = 7.46e6. All trip values
-are those of the last column above, converted from the WMLES column (lengths / 7,
-times / 5.937, amplitude × L_pp/V² = 5.04). They differ only in the wall model of
-the hull:
+`jbc_wmles_duprat.case` and `jbc_wmles_spalding.case` run the WMLES of the JBC
+(double body, model scale, flow in −x) on `jbc_wmles_allhex.nmsh` (974 640
+elements) in L_pp units: the mesh is scaled to L_pp = 1 (coordinates / 7 m,
+about the origin, so FP at x = 0.5), the velocity is in V = 1.179 m/s, the time
+in L_pp/V = 5.937 s and `Re` = 7.46e6. All trip values are those of the last
+column above, converted from the WMLES column (lengths / 7, times / 5.937,
+amplitude × L_pp/V² = 5.04).
 
-- Duprat with the local pressure gradient (`filter_time` 0.034 ≈ 0.2 s ≈ 3–4 δ/V
-  at the stern, `start_time` 0.5 ≈ 3 s, about half a passage of the hull; before
-  that the model runs with zero pressure gradient),
+They take over the set-up of the no-slip test run F5 on this mesh, in which `Re`
+was ramped up to 7.46e6, and restart from its checkpoint: gradient-jump penalty
+(0.8), `coupled_cg`/Jacobi for the velocity (tolerance 1e-5), GMRES with the
+p-multigrid preconditioner `phmg` for the pressure (1e-4, projection 40),
+`outflow+dong` at the outlet, target CFL 0.2, Vreman, λ₂ and vorticity at field
+output, `end_time` 1000 with `job_timelimit` (runs are chained by restarts).
+Changed against F5: the hull carries the wall model instead of `no_slip`, the
+trip is added as a user source term, and checkpoints and fields are named
+`ckpt_W1_<model>` and `field_W1_<model>`. The two files differ only in the wall
+model of the hull:
+
+- Duprat with the local pressure gradient, `filter_time` 0.034 (≈ 0.2 s ≈ 3–4 δ/V
+  at the stern) and `start_time` 0: after the restart the filtered gradient
+  starts from zero and enters over about one `filter_time`,
 - Spalding (κ = 0.41, B = 5.2) as the equilibrium reference.
 
-Both sample at GLL node 3 and use Vreman
-(c = 0.07) with the full stress formulation, which Neko requires for a variable
-viscosity. In the final WMLES mesh (`jbc_wmles_preMSH`) the first element grows
-with the boundary layer (7.5 mm at x_FP = 1 m, 17.5 mm midship, 23 mm at the
-stern, ≈ 0.33–0.38 δ₉₉), so node 3 (40 % of the first element) lies at
-0.13–0.15 δ₉₉ along the whole hull (y⁺ ≈ 130–350); node 5 would reach 0.3 δ₉₉.
-Before a run, set or check:
+Both sample at GLL node 3. In this mesh the first element grows with the boundary
+layer (7.5 mm at x_FP = 1 m, 17.5 mm midship, 23 mm at the stern, ≈ 0.33–0.38
+δ₉₉), so node 3 (40 % of the first element) lies at 0.13–0.15 δ₉₉ along the whole
+hull (y⁺ ≈ 130–350); node 5 would reach 0.3 δ₉₉.
 
-- That the mesh is scaled as assumed: hull at x ≈ −0.518 … 0.521, waterline at
-  z = 0.0589 (confirmed for `jbc_wmles_allhex.nmsh`). The trip log should report a line length slightly below 0.192
-  (girth at the trip station from the hull geometry, 1.342 m / 7) and no
-  warning about the radius spread. If the mesh is also shifted, move `x_trip`
-  and `centre` accordingly.
-- `mesh_file` and the zone numbers. The templates are set for
-  `jbc_wmles_allhex.nmsh` (974 640 elements): HULL 1, OUTFLOW 2, INFLOW 3, sides
-  4 and 5, BOTTOM 6, TOP_NEW 7 (the `comment` entries name them, Neko ignores
-  them). The hull zone also appears in `trip_hull.zone_indices` and
-  `force_torque.zone_id`. For another mesh, `nmsh_check.py` lists the zones with
-  their facet counts and positions and checks that every boundary face has a
-  zone.
-- Far-field conditions, solvers, tolerances and output/checkpoint intervals
-  against the WRLES case (e.g. `fused_coupled_cg` on GPUs). One full field file
-  of the WMLES mesh is ≈ 38 GB in single precision.
+Zones of `jbc_wmles_allhex.nmsh` (from `nmsh_check.py`, which also confirms that
+the mesh is closed and conforming and all elements are right-handed): HULL 1,
+OUTFLOW 2, INFLOW 3, sides 4 and 5, BOTTOM 6, TOP_NEW 7. The hull zone also
+appears in `trip_hull.zone_indices` and `force_torque.zone_id`; the `comment`
+entries name the zones, Neko ignores them. Before a run, set or check:
+
+- `restart_file`: the templates use `output/ckpt_F500000.chkp`; Neko numbers
+  the checkpoints of a run, so take the newest `ckpt_F5*.chkp`.
+- `job_timelimit` for the queue.
+- The trip log should report a line length slightly below 0.192 (girth at the
+  trip station from the hull geometry, 1.342 m / 7) and no warning about the
+  radius spread.
 - `force_torque`: the pressure force is meaningful; the viscous part is computed
   from the resolved wall gradient, not from the wall-model stress.
+- Pressure iterations and time step in the first steps: 3.6 % of the elements are
+  strongly tapered (determinant 2x2x2 < 0.3, in the transition from the
+  near-wall shell to the outer mesh).
 
-Both files were run for 5 steps on the cylinder mesh with the zones mapped (CPU,
-2 ranks). The Duprat case ran cleanly. The Spalding case stopped in the first
-step: at stagnation points of the uniform initial field the wall-parallel
-velocity is zero, and the Spalding model of `feature/wmles` has no guard for that
-(Duprat and Reichardt have one). The Newton solver then does not converge, and on
-the CPU its log message is longer than `LOG_SIZE`, which ends the run with
-"End of record". The Spalding template is usable once that is fixed.
+Both files were run for 5 steps on the cylinder mesh with the zones mapped and
+without the restart (CPU, 2 ranks). The Duprat case ran cleanly (with `phmg`,
+gradient-jump penalty, Dong outflow, trip, λ₂ and vorticity). The Spalding case
+stopped in the first step: at stagnation points of the uniform initial field the
+wall-parallel velocity is zero, and the Spalding model of `feature/wmles` has no
+guard for that (Duprat and Reichardt have one). The Newton solver then does not
+converge, and on the CPU its log message is longer than `LOG_SIZE`, which ends
+the run with "End of record"; on a GPU NaN results. After a restart from a
+developed field an exactly zero wall-parallel velocity is unlikely, but the
+Spalding template is only safe once that is fixed.
 
 ## Check output
 

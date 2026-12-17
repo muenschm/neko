@@ -1,151 +1,178 @@
 {
-    "version": 1.0,
-    "case": {
-        "mesh_file": "jbc_wmles_allhex.nmsh",
-        "output_directory": "results",
-        "output_at_end": true,
-        "output_boundary": false,
-        "output_checkpoints": true,
-        "checkpoint_control": "simulationtime",
-        "checkpoint_value": 0.35,
-        "time": {
-            "end_time": 2.0,
-            "variable_timestep": true,
-            "target_cfl": 0.4,
-            "max_timestep": 3.4e-05
+  "version": 1.0,
+  "case": {
+    "comment": "Restart from the no-slip run F5 (Re ramped to 7.46e6) on jbc_wmles_allhex.nmsh, mesh in L_pp, velocity in V, time in L_pp/V",
+    "mesh_file": "jbc_wmles_allhex.nmsh",
+    "restart_file": "output/ckpt_F500000.chkp",
+    "output_at_end": true,
+    "output_boundary": false,
+    "output_checkpoints": true,
+    "checkpoint_control": "simulationtime",
+    "checkpoint_value": 1000.0,
+    "output_directory": "output",
+    "job_timelimit": "00:19:44",
+    "time": {
+      "start_time": 0.0,
+      "end_time": 1000.0,
+      "variable_timestep": true,
+      "target_cfl": 0.2,
+      "timestep": 1.1345525e-06,
+      "max_timestep": 0.0005
+    },
+    "numerics": {
+      "time_order": 3,
+      "polynomial_order": 7,
+      "dealias": true
+    },
+    "fluid": {
+      "scheme": "pnpn",
+      "Re": 7460000.0,
+      "nut_field": "nut",
+      "source_terms": [
+        {
+          "type": "gradient_jump_penalty",
+          "scaling_factor": 0.8
         },
-        "numerics": {
-            "time_order": 3,
-            "polynomial_order": 7,
-            "dealias": true
-        },
-        "fluid": {
-            "scheme": "pnpn",
-            "comment": "Mesh scaled to L_pp = 1 (coordinates / 7 m); velocity in V = 1.179 m/s, time in L_pp/V = 5.937 s",
-            "Re": 7460000.0,
-            "nut_field": "nut",
-            "full_stress_formulation": true,
-            "initial_condition": {
-                "type": "uniform",
-                "value": [
-                    -1.0,
-                    0.0,
-                    0.0
-                ]
-            },
-            "velocity_solver": {
-                "type": "coupled_cg",
-                "preconditioner": {
-                    "type": "jacobi"
-                },
-                "projection_space_size": 0,
-                "absolute_tolerance": 1e-07,
-                "max_iterations": 800
-            },
-            "pressure_solver": {
-                "type": "gmres",
-                "preconditioner": {
-                    "type": "hsmg"
-                },
-                "projection_space_size": 20,
-                "absolute_tolerance": 1e-05,
-                "max_iterations": 800
-            },
-            "boundary_conditions": [
-                {
-                    "comment": "Zone 3: INFLOW (x = 1.522), flow in -x",
-                    "type": "velocity_value",
-                    "value": [
-                        -1.0,
-                        0.0,
-                        0.0
-                    ],
-                    "zone_indices": [
-                        3
-                    ]
-                },
-                {
-                    "comment": "Zone 2: OUTFLOW (x = -2.804)",
-                    "type": "outflow",
-                    "zone_indices": [
-                        2
-                    ]
-                },
-                {
-                    "comment": "Zones 4, 5: SIDE1/2 (y = +-1.08), 6: BOTTOM (z = -1), 7: TOP_NEW (waterline, z = 0.0589)",
-                    "type": "symmetry",
-                    "zone_indices": [
-                        4,
-                        5,
-                        6,
-                        7
-                    ]
-                },
-                {
-                    "comment": "Zone 1: HULL (182 990 facets)",
-                    "name": "hull",
-                    "type": "wall_model",
-                    "model": "spalding",
-                    "kappa": 0.41,
-                    "B": 5.2,
-                    "sampling": {
-                        "type": "gll",
-                        "value": 3,
-                        "output_h": false
-                    },
-                    "zone_indices": [
-                        1
-                    ]
-                }
-            ],
-            "source_terms": [
-                {
-                    "type": "user"
-                }
-            ],
-            "output_control": "simulationtime",
-            "output_value": 0.35
-        },
-        "simulation_components": [
-            {
-                "type": "les_model",
-                "model": "vreman",
-                "c": 0.07,
-                "nut_field": "nut",
-                "output_control": "never"
-            },
-            {
-                "comment": "Pressure force on the hull; the viscous part uses the resolved wall gradient, not the wall-model stress",
-                "type": "force_torque",
-                "zone_id": 1,
-                "zone_name": "hull",
-                "center": [
-                    0.0,
-                    0.0,
-                    0.0
-                ],
-                "scale": 1.0,
-                "compute_control": "tsteps",
-                "compute_value": 10
-            }
-        ],
-        "trip_hull": {
-            "zone_indices": [
-                1
-            ],
-            "x_trip": 0.4571,
-            "length_x": 0.00286,
-            "length_n": 0.00071,
-            "length_s": 0.00071,
-            "time_interval": 0.00051,
-            "amplitude_unsteady": 50.0,
-            "amplitude_steady": 0.0,
-            "streamwise_axis": "x",
-            "centre": [
-                0.0,
-                0.0286
-            ],
-            "check_output": "csv"
+        {
+          "comment": "trip_hull (jbc_trip.f90), parameters in case.trip_hull",
+          "type": "user"
         }
+      ],
+      "initial_condition": {
+        "type": "uniform",
+        "value": [
+          -1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "velocity_solver": {
+        "type": "coupled_cg",
+        "preconditioner": {
+          "type": "jacobi"
+        },
+        "projection_space_size": 3,
+        "absolute_tolerance": 1e-05,
+        "max_iterations": 800
+      },
+      "pressure_solver": {
+        "type": "gmres",
+        "preconditioner": {
+          "type": "phmg"
+        },
+        "projection_space_size": 40,
+        "absolute_tolerance": 0.0001,
+        "max_iterations": 800
+      },
+      "boundary_conditions": [
+        {
+          "comment": "Zone 1: HULL (182 990 facets)",
+          "name": "hull",
+          "type": "wall_model",
+          "model": "spalding",
+          "kappa": 0.41,
+          "B": 5.2,
+          "sampling": {
+            "type": "gll",
+            "value": 3,
+            "output_h": false
+          },
+          "zone_indices": [
+            1
+          ]
+        },
+        {
+          "comment": "Zone 2: OUTFLOW (x = -2.804)",
+          "type": "outflow+dong",
+          "zone_indices": [
+            2
+          ]
+        },
+        {
+          "comment": "Zone 3: INFLOW (x = 1.522), flow in -x",
+          "type": "velocity_value",
+          "value": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "zone_indices": [
+            3
+          ]
+        },
+        {
+          "comment": "Zones 4, 5: sides (y = +-1.08), 6: BOTTOM (z = -1), 7: TOP_NEW (waterline, z = 0.0589)",
+          "type": "symmetry",
+          "zone_indices": [
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ],
+      "output_control": "simulationtime",
+      "output_value": 1000.0,
+      "full_stress_formulation": true,
+      "output_filename": "field_W1_spalding"
+    },
+    "simulation_components": [
+      {
+        "type": "les_model",
+        "model": "vreman",
+        "output_control": "global",
+        "nut_field": "nut",
+        "delta_type": "pointwise"
+      },
+      {
+        "type": "lambda2",
+        "compute_control": "fluid_output"
+      },
+      {
+        "comment": "Pressure force on the hull; the viscous part uses the resolved wall gradient, not the wall-model stress",
+        "type": "force_torque",
+        "zone_id": 1,
+        "zone_name": "hull",
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": 1.0,
+        "long_print": false,
+        "compute_control": "tsteps",
+        "compute_value": 100
+      },
+      {
+        "type": "curl",
+        "name": "curl",
+        "fields": [
+          "u",
+          "v",
+          "w"
+        ],
+        "computed_field": "vorticity",
+        "compute_control": "fluid_output"
+      }
+    ],
+    "checkpoint_filename": "ckpt_W1_spalding",
+    "trip_hull": {
+      "zone_indices": [
+        1
+      ],
+      "x_trip": 0.4571,
+      "length_x": 0.00286,
+      "length_n": 0.00071,
+      "length_s": 0.00071,
+      "time_interval": 0.00051,
+      "amplitude_unsteady": 50.0,
+      "amplitude_steady": 0.0,
+      "streamwise_axis": "x",
+      "centre": [
+        0.0,
+        0.0286
+      ],
+      "check_output": "csv"
     }
+  }
 }
