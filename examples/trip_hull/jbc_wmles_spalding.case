@@ -1,7 +1,7 @@
 {
     "version": 1.0,
     "case": {
-        "mesh_file": "jbc_wmles.nmsh",
+        "mesh_file": "jbc_wmles_allhex.nmsh",
         "output_directory": "results",
         "output_at_end": true,
         "output_boundary": false,
@@ -53,7 +53,7 @@
             },
             "boundary_conditions": [
                 {
-                    "comment": "ICEM part INFLOW (x = 1.5216 L_pp), flow in -x",
+                    "comment": "Zone 3: INFLOW (x = 1.522), flow in -x",
                     "type": "velocity_value",
                     "value": [
                         -1.0,
@@ -61,28 +61,28 @@
                         0.0
                     ],
                     "zone_indices": [
-                        6
+                        3
                     ]
                 },
                 {
-                    "comment": "ICEM part OUTFLOW (x = -2.8036 L_pp)",
+                    "comment": "Zone 2: OUTFLOW (x = -2.804)",
                     "type": "outflow",
                     "zone_indices": [
+                        2
+                    ]
+                },
+                {
+                    "comment": "Zones 4, 5: SIDE1/2 (y = +-1.08), 6: BOTTOM (z = -1), 7: TOP_NEW (waterline, z = 0.0589)",
+                    "type": "symmetry",
+                    "zone_indices": [
+                        4,
+                        5,
+                        6,
                         7
                     ]
                 },
                 {
-                    "comment": "ICEM parts TOP_NEW (waterline), BOTTOM, SIDE1, SIDE2",
-                    "type": "symmetry",
-                    "zone_indices": [
-                        2,
-                        3,
-                        4,
-                        5
-                    ]
-                },
-                {
-                    "comment": "ICEM part HULL",
+                    "comment": "Zone 1: HULL (182 990 facets)",
                     "name": "hull",
                     "type": "wall_model",
                     "model": "spalding",

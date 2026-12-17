@@ -14,6 +14,7 @@ for a flat plate, to curved walls.
 | `jbc_trip.f90` | User file for the JBC: reads `case.trip_hull`, applies the trip as a fluid source term |
 | `test_cyl.f90`, `test_cyl.case` | Test on the wall-mounted cylinder of `../cyl_boundary_layer` |
 | `jbc_wmles_duprat.case`, `jbc_wmles_spalding.case` | JBC WMLES case templates with the trip (see below) |
+| `nmsh_check.py` | Checks a `.nmsh`: zones with facet counts and positions, boundary faces without a zone (gaps, duplicated vertices) |
 
 Build and run, e.g.
 
@@ -157,14 +158,17 @@ stern, ≈ 0.33–0.38 δ₉₉), so node 3 (40 % of the first element) lies at
 Before a run, set or check:
 
 - That the mesh is scaled as assumed: hull at x ≈ −0.518 … 0.521, waterline at
-  z = 0.0589. The trip log should report a line length slightly below 0.192
+  z = 0.0589 (confirmed for `jbc_wmles_allhex.nmsh`). The trip log should report a line length slightly below 0.192
   (girth at the trip station from the hull geometry, 1.342 m / 7) and no
   warning about the radius spread. If the mesh is also shifted, move `x_trip`
   and `centre` accordingly.
-- `mesh_file` and the zone numbers. The templates use HULL 1, TOP_NEW 2, BOTTOM 3,
-  SIDE1 4, SIDE2 5, INFLOW 6, OUTFLOW 7 as placeholders (the `comment` entries
-  name the ICEM parts, Neko ignores them). The hull zone also appears in
-  `trip_hull.zone_indices` and `force_torque.zone_id`.
+- `mesh_file` and the zone numbers. The templates are set for
+  `jbc_wmles_allhex.nmsh` (974 640 elements): HULL 1, OUTFLOW 2, INFLOW 3, sides
+  4 and 5, BOTTOM 6, TOP_NEW 7 (the `comment` entries name them, Neko ignores
+  them). The hull zone also appears in `trip_hull.zone_indices` and
+  `force_torque.zone_id`. For another mesh, `nmsh_check.py` lists the zones with
+  their facet counts and positions and checks that every boundary face has a
+  zone.
 - Far-field conditions, solvers, tolerances and output/checkpoint intervals
   against the WRLES case (e.g. `fused_coupled_cg` on GPUs). One full field file
   of the WMLES mesh is ≈ 38 GB in single precision.
