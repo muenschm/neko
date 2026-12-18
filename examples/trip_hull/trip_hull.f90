@@ -343,15 +343,22 @@ contains
   end function polar_angle
 
   !> Build the table of arc length versus polar angle from the wall nodes.
+  !! The wall nodes cover the whole band around the trip station, over which
+  !! the section can change (e.g. at a bow). In each angle bin the radius is
+  !! therefore fitted linearly in the streamwise distance and taken at the
+  !! trip station; a plain mean would mix the sections across the band and
+  !! make the radius jump from bin to bin, which lengthens the line. Two
+  !! passes of a 1-2-1 filter remove the remaining noise.
   subroutine trip_hull_girth_table(this, wall, nwall)
     type(trip_hull_t), intent(inout) :: this
     real(kind=rp), intent(in) :: wall(:,:)
     integer, intent(in) :: nwall
-    real(kind=rp), allocatable :: rsum(:), rmin(:), rmax(:), rb(:)
+    real(kind=rp), allocatable :: s0(:), s1(:), s2(:), sr(:), srx(:)
+    real(kind=rp), allocatable :: rmin(:), rmax(:), rb(:), slope(:), rtmp(:)
     integer, allocatable :: nb(:)
-    real(kind=rp) :: th, th0, th1, dth, r, spread, band
+    real(kind=rp) :: th, th0, th1, dth, r, dx, spread, band, det, resid
     real(kind=rp) :: p0(2), p1(2)
-    integer :: i, b, b0, b1
+    integer :: i, b, b0, b1, pass
     character(len=LOG_SIZE) :: log_buf
 
     th0 = huge(1.0_rp)
@@ -364,9 +371,14 @@ contains
     dth = (th1 - th0) / real(this%nbin, rp)
     if (dth .le. 0.0_rp) call neko_error('trip_hull: degenerate section')
 
-    allocate(rsum(this%nbin), rmin(this%nbin), rmax(this%nbin), &
-         rb(this%nbin), nb(this%nbin))
-    rsum = 0.0_rp
+    allocate(s0(this%nbin), s1(this%nbin), s2(this%nbin), sr(this%nbin), &
+         srx(this%nbin), rmin(this%nbin), rmax(this%nbin), rb(this%nbin), &
+         slope(this%nbin), rtmp(this%nbin), nb(this%nbin))
+    s0 = 0.0_rp
+    s1 = 0.0_rp
+    s2 = 0.0_rp
+    sr = 0.0_rp
+    srx = 0.0_rp
     rmin = huge(1.0_rp)
     rmax = 0.0_rp
     nb = 0
@@ -374,20 +386,45 @@ contains
        th = polar_angle(this, wall(2,i), wall(3,i))
        b = min(this%nbin, max(1, int((th - th0) / dth) + 1))
        r = sqrt((wall(2,i) - this%cb)**2 + (wall(3,i) - this%cc)**2)
-       rsum(b) = rsum(b) + r
+       dx = wall(1,i) - this%x_trip
+       s0(b) = s0(b) + 1.0_rp
+       s1(b) = s1(b) + dx
+       s2(b) = s2(b) + dx * dx
+       sr(b) = sr(b) + r
+       srx(b) = srx(b) + r * dx
        rmin(b) = min(rmin(b), r)
        rmax(b) = max(rmax(b), r)
        nb(b) = nb(b) + 1
     end do
 
-    ! Mean radius per bin, empty bins interpolated from their neighbours
+    ! Radius at the trip station per bin: least squares r = rb + slope*dx,
+    ! or the mean if all nodes of the bin have the same streamwise position
     spread = 0.0_rp
     do b = 1, this%nbin
-       if (nb(b) .gt. 0) then
-          rb(b) = rsum(b) / real(nb(b), rp)
-          spread = max(spread, rmax(b) - rmin(b))
+       if (nb(b) .eq. 0) cycle
+       spread = max(spread, rmax(b) - rmin(b))
+       det = s0(b) * s2(b) - s1(b) * s1(b)
+       if (det .gt. 1.0e-10_rp * s0(b) * s2(b) .and. nb(b) .ge. 2) then
+          rb(b) = (sr(b) * s2(b) - s1(b) * srx(b)) / det
+          slope(b) = (s0(b) * srx(b) - s1(b) * sr(b)) / det
+       else
+          rb(b) = sr(b) / s0(b)
+          slope(b) = 0.0_rp
        end if
     end do
+
+    ! Largest deviation from the fit: a ray that hits the wall twice shows up
+    ! here, the change of the section across the band does not
+    resid = 0.0_rp
+    do i = 1, nwall
+       th = polar_angle(this, wall(2,i), wall(3,i))
+       b = min(this%nbin, max(1, int((th - th0) / dth) + 1))
+       r = sqrt((wall(2,i) - this%cb)**2 + (wall(3,i) - this%cc)**2)
+       dx = wall(1,i) - this%x_trip
+       resid = max(resid, abs(r - rb(b) - slope(b) * dx))
+    end do
+
+    ! Empty bins interpolated from their neighbours
     do b = 1, this%nbin
        if (nb(b) .gt. 0) cycle
        b0 = b - 1
@@ -410,6 +447,14 @@ contains
        end if
     end do
 
+    ! Two passes of a 1-2-1 filter (end values kept)
+    do pass = 1, 2
+       rtmp = rb
+       do b = 2, this%nbin - 1
+          rb(b) = 0.25_rp * rtmp(b-1) + 0.5_rp * rtmp(b) + 0.25_rp * rtmp(b+1)
+       end do
+    end do
+
     ! Arc length at the bin centres
     allocate(this%th_tab(this%nbin), this%r_tab(this%nbin), &
          this%s_tab(this%nbin))
@@ -427,22 +472,22 @@ contains
     this%girth = this%s_tab(this%nbin) + 0.5_rp * dth * rb(this%nbin)
     this%s_tab = this%s_tab / this%girth
 
-    ! A ray from the centre that hits the wall twice shows up as a large
-    ! spread of the radius within a bin. Some spread comes from the change of
-    ! the section across the band.
     band = this%lx + 2.0_rp * this%ln
     write(log_buf, '(A,ES12.4,A,ES12.4)') 'Polar angle range: ', th0, &
          ' to ', th1
     call neko_log%message(log_buf)
     write(log_buf, '(A,ES12.4)') 'Max. radius spread within a bin: ', spread
     call neko_log%message(log_buf)
-    if (spread .gt. 3.0_rp * band) then
-       call neko_warning('trip_hull: large radius spread within a girth ' // &
-            'bin; a ray from the centre may hit the wall twice. Check the ' // &
-            'centre and the check field.')
+    write(log_buf, '(A,ES12.4)') 'Max. deviation from the section fit: ', &
+         resid
+    call neko_log%message(log_buf)
+    if (resid .gt. 0.25_rp * band .or. spread .gt. 3.0_rp * band) then
+       call neko_warning('trip_hull: wall radius not single-valued within ' // &
+            'a girth bin; a ray from the centre may hit the wall twice. ' // &
+            'Check the centre and the check output.')
     end if
 
-    deallocate(rsum, rmin, rmax, rb, nb)
+    deallocate(s0, s1, s2, sr, srx, rmin, rmax, rb, slope, rtmp, nb)
   end subroutine trip_hull_girth_table
 
   !> Normalised arc length (0..1) at polar angle th.

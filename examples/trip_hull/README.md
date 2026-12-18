@@ -49,7 +49,13 @@ interval index, so all ranks and a restarted run produce the same force.
 
 **Arc length.** `s` is parametrised by the polar angle around `centre` in the
 cross-section plane, mapped to arc length with a table built from the wall
-nodes. Every ray from the centre must hit the wall only once (the section must be
+nodes. The wall nodes cover the whole band around the trip station, over which
+the section can change (at a bow noticeably), so in each angle bin the radius is
+fitted linearly in the streamwise distance and taken at the trip station, then
+smoothed with two passes of a 1-2-1 filter. A plain mean over the band mixes
+the sections and lengthens the line (JBC bow: 0.438 instead of 0.19). The log
+reports the largest deviation from this fit; a large deviation means that a ray
+hits the wall twice and gives a warning. Every ray from the centre must hit the wall only once (the section must be
 star-shaped with respect to the centre). The cut of the angle is the ray from the
 centre in the positive direction of the second cross-section axis (`+z` for a
 streamwise `x` axis), i.e. through the open waterline of a double-body hull. For a
@@ -176,9 +182,10 @@ entries name the zones, Neko ignores them. Before a run, set or check:
   (`ln -sfn <F5 checkpoint> output/last.chkp`, inside `output/`); a batch script
   that chains the runs moves the link to the newest checkpoint after each run.
 - `job_timelimit` for the queue.
-- The trip log should report a line length slightly below 0.192 (girth at the
-  trip station from the hull geometry, 1.342 m / 7) and no warning about the
-  radius spread.
+- The trip log should report a line length of about 0.19–0.20 (girth at the
+  trip station from the hull geometry 1.342 m / 7 = 0.192; the table from the
+  wall nodes gives ≈ 0.196 for wall nodes sampled on the hull geometry) and no
+  warning about the girth table.
 - `force_torque`: the pressure force is meaningful; the viscous part is computed
   from the resolved wall gradient, not from the wall-model stress.
 - Pressure iterations and time step in the first steps: 3.6 % of the elements are
@@ -296,6 +303,14 @@ CUDA build (double precision, NVIDIA RTX 4060, 4 ranks), same test:
   build in every step, final residuals agreeing to 6–8 digits.
 
 HIP, OpenCL and Metal builds were not tested.
+
+**Girth table at the JBC bow** (first LUMI-G test, 974 640 elements, 64 GCDs):
+with the plain mean radius per bin the line length was 0.438 instead of 0.192
+(617 instead of ≈ 270 modes). Reproduced with wall nodes sampled like GLL points
+on the hull geometry in the band (0.333 with the old table); with the fitted
+table 0.196 (2048 bins) and 0.195 (512 bins), largest deviation from the fit
+3.5e-4 (no warning). The cylinder test is unchanged (line length 0.3110, all
+`TEST` lines identical on 1 and 4 ranks).
 
 ## Differences to the flat-plate `trip.f90`
 
