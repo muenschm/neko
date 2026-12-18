@@ -8,7 +8,7 @@
     "output_boundary": false,
     "output_checkpoints": true,
     "checkpoint_control": "simulationtime",
-    "checkpoint_value": 1000.0,
+    "checkpoint_value": 0.1,
     "output_directory": "output",
     "job_timelimit": "00:19:44",
     "time": {
@@ -112,7 +112,7 @@
         }
       ],
       "output_control": "simulationtime",
-      "output_value": 1000.0,
+      "output_value": 0.1,
       "full_stress_formulation": true,
       "output_filename": "field_W1_spalding"
     },
