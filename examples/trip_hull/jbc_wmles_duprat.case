@@ -10,7 +10,7 @@
     "checkpoint_control": "simulationtime",
     "checkpoint_value": 0.1,
     "output_directory": "output",
-    "job_timelimit": "00:19:44",
+    "job_timelimit": "23:45:00",
     "time": {
       "start_time": 0.0,
       "end_time": 1000.0,
