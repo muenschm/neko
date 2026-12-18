@@ -3,7 +3,7 @@
   "case": {
     "comment": "Restart from the no-slip run F5 (Re ramped to 7.46e6) on jbc_wmles_allhex.nmsh, mesh in L_pp, velocity in V, time in L_pp/V",
     "mesh_file": "jbc_wmles_allhex.nmsh",
-    "restart_file": "output/ckpt_F500000.chkp",
+    "restart_file": "output/last.chkp",
     "output_at_end": true,
     "output_boundary": false,
     "output_checkpoints": true,

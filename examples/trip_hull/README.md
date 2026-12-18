@@ -171,8 +171,10 @@ OUTFLOW 2, INFLOW 3, sides 4 and 5, BOTTOM 6, TOP_NEW 7. The hull zone also
 appears in `trip_hull.zone_indices` and `force_torque.zone_id`; the `comment`
 entries name the zones, Neko ignores them. Before a run, set or check:
 
-- `restart_file`: the templates use `output/ckpt_F500000.chkp`; Neko numbers
-  the checkpoints of a run, so take the newest `ckpt_F5*.chkp`.
+- `restart_file`: the templates use `output/last.chkp`, a link to the checkpoint
+  to start from. Before the first run, link it to the F5 checkpoint
+  (`ln -sfn <F5 checkpoint> output/last.chkp`, inside `output/`); a batch script
+  that chains the runs moves the link to the newest checkpoint after each run.
 - `job_timelimit` for the queue.
 - The trip log should report a line length slightly below 0.192 (girth at the
   trip station from the hull geometry, 1.342 m / 7) and no warning about the
